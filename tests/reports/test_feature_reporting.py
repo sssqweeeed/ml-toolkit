@@ -205,9 +205,9 @@ def test_disabled_levels_and_missing_features(tmp_path, monkeypatch):
     assert ObservedFitted().write_artifacts(features=(), **inputs) == []
     with pytest.raises(ValueError, match="features"):
         ObservedFitted(features=("absent",)).write_artifacts(features=None, **inputs)
-    with pytest.raises(ValueError, match="missing"):
+    with pytest.raises(ValueError, match=r"missing from the data: \['absent'\]"):
         ObservedFitted().write_artifacts(
-            features=(FeatureLevelConfig("missing", "numerical"),), **inputs
+            features=(FeatureLevelConfig("absent", "numerical"),), **inputs
         )
     with pytest.raises(ValueError, match="missing"):
         NumericalFeatureDistributions(features=("missing",)).write_artifacts(
