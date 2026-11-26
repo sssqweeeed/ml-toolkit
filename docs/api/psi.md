@@ -137,6 +137,12 @@ transformer from the model's baseline when that model is being saved;
 `ObservedFitted` creates its own transformer. PSI and observed/fitted do not
 share a fitted transformer with each other.
 
+Every rule must name a column of each reported pool. With feature selection,
+reports receive only the selected model features and auxiliary columns, so a
+rule for a dropped feature raises an error instead of silently skipping its
+figures. Define rules for the features selection keeps, or pass
+`features=None` to infer them.
+
 The same rules, bin count and reference data produce identical categories and
 numerical boundaries for matching features. Identical configuration alone is
 insufficient when the reference data differs. `ObservedFitted(features=...)`
