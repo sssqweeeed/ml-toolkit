@@ -146,23 +146,27 @@ sample needs `log_final_model`.
 an ordinary MLflow run: same parameters, metrics, reports and packaged model
 as `train_model`, but nothing is fitted. Wrap the model in a fitted adapter, give
 it the held-out rows, and describe what is known about its training data.
-Here the model from the holdout recipe stands in for the old one, and its real
-training window is passed by hand:
+Here the model from the holdout recipe stands in for the old one. Its training
+facts are written by hand, as you would record them for a model whose training
+data you no longer have; if you still have that data, pass it as `train=pool`
+instead (see the modes below):
 
 <!-- example: training-pretrained -->
 
 ```python
+from datetime import datetime
+
 from ml_toolkit.training import TrainingDataInfo, evaluate_model
 
-window = splitter.get_test().train.time
 old = evaluate_model(
     model=result.model,
     metric=metrics_frequency,
     run_name="old model",
     test=splitter.get_test().heldout,
     train_info=TrainingDataInfo(
-        date_start=window.min(),
-        date_end=window.max(),
+        n_rows=13_903,
+        date_start=datetime(2011, 1, 1),
+        date_end=datetime(2012, 8, 7, 11),
         note="Poisson model from the holdout recipe",
     ),
     config=config,
