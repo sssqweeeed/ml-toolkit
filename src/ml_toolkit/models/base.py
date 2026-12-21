@@ -46,6 +46,52 @@ class ShrinkableModel(Protocol):
         ...
 
 
+class PretrainedModel(ShrinkableModel, Protocol):
+    """Fitted adapter that is evaluated and logged without refitting.
+
+    Notes
+    -----
+    Extends ShrinkableModel with the native backend model, the native feature
+    names and MLflow logging. Implemented structurally by
+    fitted CatBoost adapters, InflationAdjustedModel and LightGBMServingModel.
+    """
+
+    @property
+    def native_model(self) -> catboost.CatBoost | lightgbm.Booster:
+        """Return the underlying fitted backend model."""
+        ...
+
+    @property
+    def feature_names(self) -> list[str]:
+        """Return native model feature names in prediction order."""
+        ...
+
+    def log(
+        self,
+        sample: Pool,
+        *,
+        config: TrackingConfig | None = None,
+        extra_artifacts: Mapping[str, str] | None = None,
+    ) -> ModelInfo | tuple[ModelInfo, ModelInfo]:
+        """Log the fitted model to the configured MLflow tracking store.
+
+        Parameters
+        ----------
+        sample : Pool
+            Data supplying a representative serving input example.
+        config : TrackingConfig or None, default None
+            Model artifact name, sample size, registry, and environment settings.
+        extra_artifacts : Mapping[str, str] or None, default None
+            Additional files or directories bundled with the model.
+
+        Returns
+        -------
+        ModelInfo or tuple[ModelInfo, ModelInfo]
+            Backend-specific model logging result.
+        """
+        ...
+
+
 class Model(Protocol):
     """Describe the model adapter interface consumed by the training workflow.
 

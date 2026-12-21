@@ -140,6 +140,85 @@ raises `ValueError` instead of skipping registration: `fit_on_test` needs
 `log_final_model`; otherwise a test sample needs `log_test_model` and no test
 sample needs `log_final_model`.
 
+## Evaluate an already trained model
+
+`evaluate_model` logs a model you already have, for example a legacy model, as
+an ordinary MLflow run: same parameters, metrics, reports and packaged model
+as `train_model`, but nothing is fitted. Wrap the model in a fitted adapter, give
+it the held-out rows, and describe what is known about its training data.
+Here the model from the holdout recipe stands in for the old one, and its real
+training window is passed by hand:
+
+<!-- example: training-pretrained -->
+
+```python
+from ml_toolkit.training import TrainingDataInfo, evaluate_model
+
+window = splitter.get_test().train.time
+old = evaluate_model(
+    model=result.model,
+    metric=metrics_frequency,
+    run_name="old model",
+    test=splitter.get_test().heldout,
+    train_info=TrainingDataInfo(
+        date_start=window.min(),
+        date_end=window.max(),
+        note="Poisson model from the holdout recipe",
+    ),
+    config=config,
+)
+assert old.test_metrics is not None
+print(
+    "Test Poisson deviance:",
+    round(old.test_metrics["mean_poisson_deviance"], 4),
+)
+```
+
+<!-- output: training-pretrained -->
+```text
+Test Poisson deviance: 111.7045
+```
+<!-- /output -->
+
+The test deviance equals the holdout recipe's, because the same model scores the
+same rows. The run `old model` carries the tags and `configuration/` files, and
+its `test` child run holds the parameters and metrics, just like a trained run.
+Pass `datetime` values to `TrainingDataInfo` when the pool's time column is a
+Datetime, so the logged strings match those of pool-derived dates. Dates must be
+naive: they compare with pool timestamps as wall-clock values, and a `date`
+means midnight.
+
+The training data of the old model can be described in three ways, which are
+mutually exclusive:
+
+| Mode | Arguments | Parent tag `ml_toolkit.train_data` | In the `test` run |
+| --- | --- | --- | --- |
+| Pool | `train=pool` | `pool` | `train_n_rows`, `train_date_start`, `train_date_end`, `train/<metric>`, PSI baseline |
+| Manual | `train_info=TrainingDataInfo(...)` | `manual` | only the given `train_*` parameters; no train metrics or PSI |
+| None | neither | `none` | no `train_*` facts |
+
+A `note` in `TrainingDataInfo` is logged as the `ml_toolkit.train_data_note`
+tag. Every run is tagged `ml_toolkit.source=pretrained`. Passing both `train` and
+`train_info` raises `ValueError`, as does a `train` pool that does not end before
+the test sample starts. A `train_info.date_end` at or after the test start only
+logs a warning, since you may know better than the dates. Reports that compare a
+training pool with a held-out pool, and the PSI baseline, need the `train` pool
+and are skipped without it.
+
+Pools are used as given: the PSI baseline packaged with the model and the PSI,
+data-analyzer and permutation reports cover every pool feature, so narrow the
+pools with `select_features` to restrict them. `configuration/resolved.json`
+holds the native features and a null `validation_split`, without model
+parameters. Model hyperparameters are stored with the logged model, not as run
+parameters.
+
+Without `test`, the run has a single `final_fit` child run. Pass only `sample`
+to package the model, with no scoring; set `TrackingConfig.log_final_model=False`
+to log nothing. Tuning and `fit_on_test` are rejected. A native LightGBM file
+works the same way: load it with `lightgbm.Booster(model_file=...)`, wrap it
+in `LightGBMServingModel(booster, numerical_features=[...],
+cat_features=[...])` and pass the wrapper as `model`.
+
 ## Configure the workflow
 
 Pass a [model factory](models.md), [metric](metrics.md) and prepared splitter.
@@ -170,6 +249,8 @@ their relationship to Python logging and backend output.
 
 ::: ml_toolkit.training.train_model
 
+::: ml_toolkit.training.evaluate_model
+
 ### Results
 
 ::: ml_toolkit.training.TrainingResult
@@ -181,5 +262,13 @@ their relationship to Python logging and backend output.
       members: [mean_metrics, last_split]
 
 ::: ml_toolkit.training.SplitResult
+    options:
+      members: []
+
+::: ml_toolkit.training.TrainingDataInfo
+    options:
+      members: []
+
+::: ml_toolkit.training.ModelEvaluation
     options:
       members: []

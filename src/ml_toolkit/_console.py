@@ -81,7 +81,15 @@ class Logger:
         return self._logger.name
 
     def info(self, text: str, *args: object, console: bool = True) -> None:
-        delivered = self._log(logging.INFO, text, args)
+        self._milestone(logging.INFO, text, args, console)
+
+    def warning(self, text: str, *args: object, console: bool = True) -> None:
+        self._milestone(logging.WARNING, text, args, console)
+
+    def _milestone(
+        self, level: int, text: str, args: tuple[object, ...], console: bool
+    ) -> None:
+        delivered = self._log(level, text, args, stacklevel=4)
         if console and not delivered:
             message(text, *args)
 
@@ -96,13 +104,15 @@ class Logger:
         if console and not delivered:
             message(text, *args, verbosity=verbosity)
 
-    def _log(self, level: int, text: str, args: tuple[object, ...]) -> bool:
+    def _log(
+        self, level: int, text: str, args: tuple[object, ...], stacklevel: int = 3
+    ) -> bool:
         if _active.get() in (None, "silent"):
-            self._logger.log(level, text, *args, stacklevel=3)
+            self._logger.log(level, text, *args, stacklevel=stacklevel)
             return False
         if not self._logger.isEnabledFor(level):
             return False
-        filename, line, function, stack = self._logger.findCaller(stacklevel=3)
+        filename, line, function, stack = self._logger.findCaller(stacklevel=stacklevel)
         record = self._logger.makeRecord(
             self.name, level, filename, line, text, args, None, function, sinfo=stack
         )
