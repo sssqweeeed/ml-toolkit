@@ -18,7 +18,7 @@ from ..models.base import Model
 from ..reports import DataAnalyzer, ModelEvaluator, PredictionEvaluator
 from ..tracking import log_json, nested_run
 from ..types import ModelParams
-from .evaluation import EvaluationResult, evaluate_model
+from .evaluation import EvaluationResult, score_model
 from .fit import RunSettings, TuningPlan, fit_split, refit_model
 from .reporting import (
     log_model_with_baseline,
@@ -149,7 +149,16 @@ def train_model(
             len(splitter.data.X.columns),
         )
         with nested_run(run_name):
-            _log_configuration(splitter, run)
+            log_run_configuration(
+                config, run.evaluators, run.analyzers, run.model_evaluators
+            )
+            log_json(
+                {
+                    "class": _qualified_class(splitter),
+                    "parameters": splitter.parameters(),
+                },
+                "configuration/splitter.json",
+            )
             validation = _run_validation(
                 splits,
                 run=run,
@@ -172,7 +181,10 @@ def train_model(
                 if config.fit_on_test
                 else None
             )
-            _log_summary(validation.mean_metrics, main.result.scores.heldout_metrics)
+            _log_summary(
+                validation.mean_metrics,
+                main.result.scores.metrics.get(DatasetSplit.TEST),
+            )
             logger.info("Completed training run %s", run_name)
             return TrainingResult(
                 model=main.result.model,
@@ -181,7 +193,7 @@ def train_model(
                 features=last.features,
                 feature_selection=last.feature_selection,
                 tuning=last.tuning,
-                test_metrics=main.result.scores.heldout_metrics,
+                test_metrics=main.result.scores.metrics.get(DatasetSplit.TEST),
                 final_model=final_model,
             )
 
@@ -265,8 +277,13 @@ def _describe(item: PredictionEvaluator | DataAnalyzer | ModelEvaluator) -> obje
     }
 
 
-def _log_configuration(splitter: Splitter[Pool], run: RunSettings) -> None:
-    config = run.config
+def log_run_configuration(
+    config: TrainingConfig,
+    evaluators: tuple[PredictionEvaluator, ...],
+    analyzers: tuple[DataAnalyzer, ...],
+    model_evaluators: tuple[ModelEvaluator, ...],
+) -> None:
+    """Log the requested settings and the report lists of a run as JSON."""
     requested: dict[str, object] = asdict(replace(config, tuning=None))
     if config.tuning is not None:
         tuning_settings: dict[str, object] = asdict(
@@ -277,19 +294,15 @@ def _log_configuration(splitter: Splitter[Pool], run: RunSettings) -> None:
         requested["tuning"] = tuning_settings
     log_json(requested, "configuration/requested.json")
     log_json(
-        {"class": _qualified_class(splitter), "parameters": splitter.parameters()},
-        "configuration/splitter.json",
-    )
-    log_json(
-        [_describe(item) for item in run.evaluators],
+        [_describe(item) for item in evaluators],
         "configuration/evaluators.json",
     )
     log_json(
-        [_describe(item) for item in run.analyzers],
+        [_describe(item) for item in analyzers],
         "configuration/data_analyzers.json",
     )
     log_json(
-        [_describe(item) for item in run.model_evaluators],
+        [_describe(item) for item in model_evaluators],
         "configuration/model_evaluators.json",
     )
 
@@ -404,6 +417,9 @@ def _run_stage(
         spec.title,
         {"train": train} if heldout is None else {"train": train, "test": heldout},
     )
+    datasets = {DatasetSplit.TRAIN: train}
+    if heldout is not None:
+        datasets[DatasetSplit.TEST] = heldout
     with nested_run(stage):
         model, params = refit_model(
             data=train, last_split=last, model_factory=run.model_factory
@@ -411,10 +427,9 @@ def _run_stage(
         baseline = prepare_psi_baseline(
             train, run.config.reporting, log_model=log_model, stage=stage
         )
-        scores = evaluate_model(
+        scores = score_model(
             model,
-            train,
-            heldout,
+            datasets,
             run.metric,
             run.config.reporting,
             run.evaluators,
@@ -423,7 +438,6 @@ def _run_stage(
             psi_baseline=baseline,
             stage=stage,
             name=stage,
-            split=DatasetSplit.TEST,
         )
         if log_model:
             log_model_with_baseline(model, train, spec.tracking, baseline)

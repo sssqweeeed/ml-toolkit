@@ -44,7 +44,8 @@ from ml_toolkit.metrics import (
 from ml_toolkit.models import CatBoostPUClassificationModel, CatBoostRegressionModel, TrackingConfig
 from ml_toolkit.metrics import calculate_metrics
 from ml_toolkit.models.base import Model
-from ml_toolkit.models import ShrinkableModel
+from ml_toolkit.models import InflationAdjustedModel, PretrainedModel, ShrinkableModel
+from ml_toolkit.training import ModelEvaluation, TrainingDataInfo, evaluate_model
 from ml_toolkit.models.lightgbm import LightGBMServingModel
 from ml_toolkit.reports import ModelEvaluator, ShrinkCurve, PermutationImportance, RobustnessCurve
 from ml_toolkit.inflation import ConstantRateInflation, LogLinearInflation, SplineInflation
@@ -482,3 +483,21 @@ def selection_settings(result: FeatureSelectionResult) -> None:
         assert_type(settings.details, dict[str, SettingValue])
     assert_type(result.to_dict(), dict[str, object])
     rfe_progress(result, "figure.png")
+
+
+def pretrained_contracts(data: Pool, old: CatBoostRegressionModel, adjusted: InflationAdjustedModel) -> None:
+    assert_type(
+        evaluate_model(
+            model=old,
+            metric=metrics_regression,
+            run_name="old",
+            test=data,
+            train_info=TrainingDataInfo(date_start=date(2024, 1, 1)),
+        ),
+        ModelEvaluation,
+    )
+    catboost_model: PretrainedModel = old
+    inflation_model: PretrainedModel = adjusted
+    lightgbm_model: PretrainedModel = LightGBMServingModel()
+    models: list[PretrainedModel] = [catboost_model, inflation_model, lightgbm_model]
+    assert len(models) == 3

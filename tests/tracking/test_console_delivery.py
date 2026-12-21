@@ -180,3 +180,26 @@ def test_capture_restores_after_failure(application, capsys):
         Logger(application.name).info("outer")
     assert outer == {"outer"}
     assert capsys.readouterr().err == "outer\n"
+
+
+@pytest.mark.parametrize("method", ["info", "warning"])
+@pytest.mark.parametrize("mode", ["silent", "normal", "handler"])
+def test_milestone_levels_share_delivery_rules(application, capsys, method, mode):
+    records = []
+
+    class Recorder(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    if mode == "handler":
+        application.addHandler(Recorder())
+    verbosity = "silent" if mode == "silent" else "normal"
+    with output_context(verbosity):
+        expected_line = sys._getframe().f_lineno + 1
+        getattr(Logger(application.name), method)("milestone %s", 1)
+    printed = capsys.readouterr().err
+    assert printed == ("" if mode == "silent" else "milestone 1\n")
+    if mode == "handler":
+        assert len(records) == 1
+        assert records[0].levelname == method.upper()
+        assert records[0].lineno == expected_line

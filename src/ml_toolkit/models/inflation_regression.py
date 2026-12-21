@@ -99,6 +99,13 @@ class InflationAdjustedModel(PythonModel):
         return self.model.native_model
 
     @property
+    def feature_names(self) -> list[str]:
+        """Return the wrapped regressor's native feature names in prediction order."""
+        if self.model is None:
+            raise RuntimeError("Model has not been fitted")
+        return self.model.feature_names
+
+    @property
     def best_iteration(self) -> int | None:
         """Return the wrapped zero-based best iteration index, or None if unavailable."""
         if self.model is None:

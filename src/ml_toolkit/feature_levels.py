@@ -163,8 +163,22 @@ def feature_definitions(
     -------
     tuple[FeatureLevelConfig, ...]
         Feature rules in column order.
+
+    Raises
+    ------
+    ValueError
+        Explicit rules name columns absent from the pool's analysis frame.
     """
     if features is not None:
+        columns = set(data.to_analysis_frame().columns)
+        missing = [item.name for item in features if item.name not in columns]
+        if missing:
+            raise ValueError(
+                f"Feature level rules name features missing from the data: {missing}. "
+                "Check the names; with feature selection, reports receive only the "
+                "selected model features and auxiliary columns, so define "
+                "ReportingConfig.features for those (or use features=None)."
+            )
         return features
     return tuple(
         FeatureLevelConfig(
