@@ -1,5 +1,6 @@
 """High-level training and reusable selection, split and optimization APIs."""
 
+from .pretrained import ModelEvaluation, TrainingDataInfo, evaluate_model
 from .results import (
     DatasetSplit,
     SplitResult,
@@ -22,5 +23,8 @@ __all__ = [
     "TuningResult",
     "ValidationResult",
     "train_model",
+    "evaluate_model",
+    "TrainingDataInfo",
+    "ModelEvaluation",
     "tune_optuna",
 ]

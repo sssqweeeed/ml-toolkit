@@ -16,14 +16,14 @@ from ..models.base import Model
 from ..reports import DataAnalyzer, ModelEvaluator, PredictionEvaluator
 from ..tracking import log_json, nested_run
 from ..types import ModelParams
-from .evaluation import evaluate_model
+from .evaluation import score_model
 from .reporting import (
     log_model_with_baseline,
     prepare_psi_baseline,
     print_datasets,
     report_feature_selection,
 )
-from .results import SplitResult, TuningResult
+from .results import DatasetSplit, SplitResult, TuningResult
 from .tuning import tune_optuna
 
 logger = Logger(__name__)
@@ -191,10 +191,9 @@ class _TrialObjective:
             stage="tuning",
         )
         try:
-            trial_scores = evaluate_model(
+            trial_scores = score_model(
                 trial_model,
-                data.train,
-                data.validation,
+                {DatasetSplit.TRAIN: data.train, DatasetSplit.VAL: data.validation},
                 run.metric,
                 config.reporting,
                 run.evaluators,
@@ -220,7 +219,7 @@ class _TrialObjective:
                 baseline,
             )
         if tuning.evaluator is None:
-            return (trial_scores.heldout_metrics or {})[tuning.metric]
+            return trial_scores.metrics[DatasetSplit.VAL][tuning.metric]
         objective_metrics = trial_scores.objective_metrics or {}
         if tuning.metric not in objective_metrics:
             raise ValueError(
@@ -263,10 +262,9 @@ def _fit_selected(
         log_model=config.tracking.log_validation_models,
         stage="validation",
     )
-    scores = evaluate_model(
+    scores = score_model(
         model,
-        data.train,
-        data.validation,
+        {DatasetSplit.TRAIN: data.train, DatasetSplit.VAL: data.validation},
         run.metric,
         config.reporting,
         run.evaluators,
@@ -282,8 +280,8 @@ def _fit_selected(
         )
     return SplitResult(
         index=data.index,
-        train_metrics=scores.train_metrics,
-        val_metrics=scores.heldout_metrics or {},
+        train_metrics=scores.metrics[DatasetSplit.TRAIN],
+        val_metrics=scores.metrics[DatasetSplit.VAL],
         features=tuple(data.train.X.columns),
         refit_params=model.get_refit_params(),
         best_iteration=model.best_iteration,

@@ -13,6 +13,7 @@ import polars as pl
 
 from ml_toolkit import Pool, TrainingResult, train_model
 from ml_toolkit.models import CatBoostRegressionModel
+from examples.custom_model import TargetScaledRegressor
 from ml_toolkit.inflation import LogLinearInflation, SplineInflation
 from ml_toolkit.metrics import PUMetric
 from ml_toolkit.config import (
@@ -21,7 +22,7 @@ from ml_toolkit.config import (
     TuningConfig,
 )
 from ml_toolkit.metrics import Metric, MetricScores
-from ml_toolkit.training import DatasetSplit
+from ml_toolkit.training import DatasetSplit, TrainingDataInfo, evaluate_model
 from ml_toolkit.reports import PredictionEvaluator
 from ml_toolkit.feature_levels import FeatureLevelConfig
 from ml_toolkit.figures import FigureConfig
@@ -240,3 +241,11 @@ TopKSettings(k="3", protected_features=())  # expected-type-error
 TopKSettings(selector="top_k", k=3, protected_features=())  # expected-type-error
 CustomSelectionSettings("fixed", {"model": object()})  # expected-type-error
 FeatureSelectionResult(("a",), 0, (), {"selector": "rfe"})  # expected-type-error
+
+
+TrainingDataInfo(n_rows="10")  # expected-type-error
+
+
+def misuse_pretrained(model: CatBoostRegressionModel, metric: Metric, custom: TargetScaledRegressor) -> None:
+    evaluate_model(model=custom, metric=metric, run_name="x")  # expected-type-error
+    evaluate_model(model=model, metric=metric, run_name="x", train_info={"n_rows": 1})  # expected-type-error

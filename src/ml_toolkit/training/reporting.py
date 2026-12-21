@@ -7,6 +7,7 @@ from typing import Protocol
 
 import mlflow
 import polars as pl
+from mlflow.models.model import ModelInfo
 
 from .._console import DatasetRow, Logger, datasets
 from ..config import ReportingConfig
@@ -29,7 +30,7 @@ from ..feature_selection import figures as selection_figures
 from ..figures import FigureConfig, feature_filename
 from ..metrics import Metric
 from ..models import TrackingConfig
-from ..models.base import Model
+from ..models.base import Model, PretrainedModel
 from ..psi import PSIBaseline, PSIConfig, compare_psi
 from ..psi import figures as psi_plots
 from ..reports import (
@@ -212,7 +213,7 @@ def report_feature_selection(
 
 def report_predictions(
     *,
-    model: Model,
+    model: Model | PretrainedModel,
     data: Pool,
     prediction: FloatArray,
     split: pl.Series,
@@ -308,7 +309,7 @@ def _report_prediction(
 def _report_model(
     evaluator: ModelEvaluator,
     *,
-    model: Model,
+    model: Model | PretrainedModel,
     metric: Metric,
     data: Pool,
     split: pl.Series,
@@ -482,7 +483,7 @@ def _psi_artifacts(
 
 
 def _shap_artifacts(
-    model: Model,
+    model: Model | PretrainedModel,
     data: Pool,
     prediction: FloatArray,
     split: pl.Series,
@@ -535,12 +536,16 @@ def prepare_psi_baseline(
 
 
 def log_model_with_baseline(
-    model: Model, sample: Pool, config: TrackingConfig, baseline: PSIBaseline | None
-) -> None:
+    model: Model | PretrainedModel,
+    sample: Pool,
+    config: TrackingConfig,
+    baseline: PSIBaseline | None,
+) -> ModelInfo | tuple[ModelInfo, ModelInfo]:
     if baseline is None:
-        model.log(sample, config=config)
-        return
+        return model.log(sample, config=config)
     with TemporaryDirectory(prefix="ml-toolkit-psi-package-") as directory:
         root = Path(directory) / "psi_baseline"
         baseline.save(root)
-        model.log(sample, config=config, extra_artifacts={"psi_baseline": str(root)})
+        return model.log(
+            sample, config=config, extra_artifacts={"psi_baseline": str(root)}
+        )

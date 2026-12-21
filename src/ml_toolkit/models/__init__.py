@@ -1,7 +1,7 @@
 """Model adapters for training and MLflow inference."""
 
 from .artifacts import TrackingConfig, merge_artifacts
-from .base import Model, ShrinkableModel
+from .base import Model, PretrainedModel, ShrinkableModel
 from .catboost_classification import (
     CatBoostClassificationModel,
     CatBoostPUClassificationModel,
@@ -14,6 +14,7 @@ __all__ = [
     "TrackingConfig",
     "merge_artifacts",
     "ShrinkableModel",
+    "PretrainedModel",
     "CatBoostRegressionModel",
     "CatBoostLogLinkRegressionModel",
     "CatBoostClassificationModel",

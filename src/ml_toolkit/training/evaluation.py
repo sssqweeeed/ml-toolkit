@@ -1,6 +1,9 @@
 """Predict and score train, validation and test datasets."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
+from typing import cast
 
 import mlflow
 import numpy as np
@@ -10,7 +13,7 @@ from .._console import Logger, metrics
 from ..config import ReportingConfig
 from ..data import Pool, concat_pools
 from ..metrics import Metric, calculate_metrics
-from ..models.base import Model
+from ..models.base import Model, PretrainedModel
 from ..psi import PSIBaseline
 from ..reports import DataAnalyzer, ModelEvaluator, PredictionEvaluator
 from ..types import FloatArray
@@ -22,15 +25,31 @@ logger = Logger(__name__)
 
 @dataclass(frozen=True)
 class EvaluationResult:
-    train_metrics: dict[str, float]
-    heldout_metrics: dict[str, float] | None
+    metrics: dict[DatasetSplit, dict[str, float]]
     objective_metrics: dict[str, float] | None = None
 
 
-def evaluate_model(
-    model: Model,
-    train: Pool,
-    heldout: Pool | None,
+def log_dataset_params(
+    split: DatasetSplit,
+    *,
+    n_rows: int | None,
+    date_start: date | None,
+    date_end: date | None,
+) -> None:
+    """Log the known facts about one dataset as MLflow parameters."""
+    values: dict[str, int | str] = {}
+    if n_rows is not None:
+        values[f"{split.value}_n_rows"] = n_rows
+    if date_start is not None:
+        values[f"{split.value}_date_start"] = str(date_start)
+    if date_end is not None:
+        values[f"{split.value}_date_end"] = str(date_end)
+    mlflow.log_params(values)
+
+
+def score_model(
+    model: Model | PretrainedModel,
+    datasets: Mapping[DatasetSplit, Pool],
     metric: Metric,
     reporting: ReportingConfig,
     evaluators: tuple[PredictionEvaluator, ...],
@@ -39,25 +58,28 @@ def evaluate_model(
     model_evaluators: tuple[ModelEvaluator, ...] = (),
     stage: TrainingStage,
     name: str,
-    split: DatasetSplit = DatasetSplit.VAL,
     psi_baseline: PSIBaseline | None = None,
     objective_evaluator: PredictionEvaluator | None = None,
 ) -> EvaluationResult:
-    datasets = [(DatasetSplit.TRAIN, train)]
-    if heldout is not None:
-        datasets.append((split, heldout))
+    """Score one or two datasets in insertion order.
+
+    The datasets are an optional train pool first, then at most one held-out
+    pool; one or two pools in total.
+    """
+    if not 1 <= len(datasets) <= 2:
+        raise ValueError("score_model needs one or two datasets")
     scores: dict[DatasetSplit, dict[str, float]] = {}
     predictions: dict[DatasetSplit, FloatArray] = {}
-    for dataset_split, data in datasets:
+    for dataset_split, data in datasets.items():
         prediction = model.predict_pool(data)
         predictions[dataset_split] = prediction
         scores[dataset_split] = calculate_metrics(metric, data, prediction)
-        mlflow.log_params(
-            {
-                f"{dataset_split.value}_n_rows": len(data),
-                f"{dataset_split.value}_date_start": str(data.time.min()),
-                f"{dataset_split.value}_date_end": str(data.time.max()),
-            }
+        log_dataset_params(
+            dataset_split,
+            n_rows=len(data),
+            # Pool validation guarantees a non-null Date or Datetime time column.
+            date_start=cast(date, data.time.min()),
+            date_end=cast(date, data.time.max()),
         )
         mlflow.log_metrics(
             {
@@ -92,16 +114,17 @@ def evaluate_model(
     )
     objective_metrics = None
     if reports_enabled or objective_evaluator is not None:
-        data = concat_pools(train, heldout)
+        pools = list(datasets.values())
+        data = concat_pools(pools[0], pools[1] if len(pools) > 1 else None)
         prediction = (
-            predictions[DatasetSplit.TRAIN]
-            if heldout is None
-            else np.concatenate([predictions[part] for part, _ in datasets])
+            np.concatenate(list(predictions.values()))
+            if len(pools) > 1
+            else predictions[next(iter(datasets))]
         )
         labels = pl.concat(
             [
                 pl.repeat(part.value, len(pool), dtype=pl.String, eager=True)
-                for part, pool in datasets
+                for part, pool in datasets.items()
             ]
         ).rename("split")
         if objective_evaluator is not None:
@@ -127,6 +150,4 @@ def evaluate_model(
                 psi_baseline=psi_baseline,
                 scored_evaluator=objective_evaluator,
             )
-    return EvaluationResult(
-        scores[DatasetSplit.TRAIN], scores.get(split), objective_metrics
-    )
+    return EvaluationResult(scores, objective_metrics)

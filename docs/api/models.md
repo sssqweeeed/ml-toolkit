@@ -333,6 +333,10 @@ categorical columns to pandas categories before prediction.
 Pass ordinary string columns to the loaded MLflow model; its saved input
 signature validates them before the wrapper performs categorical conversion.
 
+To log an old LightGBM model as a run without fitting anything, wrap the loaded
+Booster and pass it to `evaluate_model`; see
+[Evaluate an already trained model](training.md#evaluate-an-already-trained-model).
+
 ## API reference
 
 Import the CatBoost adapters, `InflationAdjustedModel`, and `Model` from
@@ -442,6 +446,10 @@ Import the CatBoost adapters, `InflationAdjustedModel`, and `Model` from
         - log
         - native_model
         - feature_names
+
+### Pretrained models
+
+::: ml_toolkit.models.PretrainedModel
 
 ### Custom adapters
 
